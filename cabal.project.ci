@@ -1,0 +1,5 @@
+jobs: $ncpus
+semaphore: True
+
+package ghc-tags
+  ghc-options: -Werror

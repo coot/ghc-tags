@@ -1,0 +1,29 @@
+name: Clean up PR caches
+
+# GitHub keeps caches of a closed pull request until they expire, although
+# nothing can use them, and they count towards the cache size limit.
+#
+# Pull requests from forks only get a read-only token, so their caches aren't
+# deleted.  `pull_request_target` would allow it, but GitHub restricts it on public
+# repositories by default.
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete caches of the closed pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          gh cache list --ref "$REF" --limit 100 --json id,key --jq '.[] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "Deleting $key"
+              gh cache delete "$id" || true
+            done
