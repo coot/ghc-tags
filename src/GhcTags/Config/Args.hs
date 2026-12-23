@@ -26,6 +26,7 @@ data Args = Args
   , aSourcePaths    :: SourcePaths
   , aExModeSearch   :: Bool
   , aPatternMatches :: PatternMatches
+  , aNoLocals       :: Bool
   } deriving Show
 
 argsParser :: Int -> Parser Args
@@ -36,6 +37,7 @@ argsParser defaultThreads = do
   aSourcePaths    <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
   aExModeSearch   <- exModeSearch
   aPatternMatches <- patternMatches
+  aNoLocals       <- noLocals
   pure $ Args { aTagFile = if null aTagFile0
                            then defaultOutputFile aTagType
                            else aTagFile0
@@ -86,6 +88,11 @@ argsParser defaultThreads = do
     patternMatches = flag ExcludePatternMatches IncludePatternMatches
        $ long "pattern-matches"
       <> help "Also tag constructors and pattern synonyms matched by patterns"
+
+    noLocals :: Parser Bool
+    noLocals = switch $ long "no-locals"
+                     <> short 'L'
+                     <> help "Exclude bindings nested inside declarations"
 
 parseArgs :: Int -> [String] -> IO Args
 parseArgs defaultThreads = handleParseResult . execParserPure defaultPrefs opts

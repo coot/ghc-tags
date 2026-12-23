@@ -73,10 +73,10 @@ data Updated a = Updated Bool a
 data HsFileType = HsFile | HsBootFile | LHsFile | AlexFile | HscFile
 
 data WorkerData = WorkerData
-  { wdTags           :: MVar DirtyTags
-  , wdTimes          :: MVar DirtyModTimes
-  , wdQueue          :: TBQueue (Maybe (FilePath, HsFileType, UTCTime))
-  , wdPatternMatches :: PatternMatches
+  { wdArgs   :: Args
+  , wdTags   :: MVar DirtyTags
+  , wdTimes  :: MVar DirtyModTimes
+  , wdQueue  :: TBQueue (Maybe (FilePath, HsFileType, UTCTime))
   }
 
 generateTagsForProject :: Int -> WorkerData -> ProjectConfig -> IO ()
@@ -175,7 +175,7 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
                   when (isEmptyBag errs) $ do
 #endif
                     modifyMVar_ (wdTags wd) $ \tags -> do
-                      pure $! updateTagsWith (wdPatternMatches wd) flags hsModule tags
+                      pure $! updateTagsWith (wdArgs wd) flags hsModule tags
                     modifyMVar_ (wdTimes wd) $ \times -> do
                       let path = TagFilePath $ T.pack rawFile
                       pure $! updateTimesWith path mtime times
@@ -257,7 +257,7 @@ main = do
       wdTags  <- newMVar tags
       wdTimes <- newMVar mtimes
       wdQueue <- newTBQueueIO (fromIntegral threads)
-      let wdPatternMatches = aPatternMatches args
+      let wdArgs = args
       pure WorkerData{..}
 
 ----------------------------------------
@@ -353,11 +353,11 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
       SingCTag ->                      CTag.parseTagsFileMap
 
 #if MIN_VERSION_GHC(9,6)
-updateTagsWith :: PatternMatches -> DynFlags -> Located (HsModule GhcPs) -> DirtyTags -> DirtyTags
+updateTagsWith :: Args -> DynFlags -> Located (HsModule GhcPs) -> DirtyTags -> DirtyTags
 #else
-updateTagsWith :: PatternMatches -> DynFlags -> Located HsModule -> DirtyTags -> DirtyTags
+updateTagsWith :: Args -> DynFlags -> Located HsModule -> DirtyTags -> DirtyTags
 #endif
-updateTagsWith patternMatches dflags hsModule DirtyTags{..} =
+updateTagsWith args dflags hsModule DirtyTags{..} =
   DirtyTags { dtTags = Map.unionWith mergeTags fileTags dtTags
             , ..
             }
@@ -373,8 +373,12 @@ updateTagsWith patternMatches dflags hsModule DirtyTags{..} =
       let tags = Map.fromListWith Set.union
                . map (second Set.singleton)
                . mapMaybe (fmap (tagFilePath &&& id) . ghcTagToTag dtKind dflags)
-               $ getGhcTags RemoveTerms patternMatches hsModule
+               . filter keepTag
+               $ getGhcTags RemoveTerms (aPatternMatches args) hsModule
       in Map.map (Updated True) tags
+
+    -- Pattern matches are never local, so they are always kept.
+    keepTag GhcTag{gtIsLocal} = not (aNoLocals args && gtIsLocal)
 
 cleanupTags :: Args -> DirtyTags -> IO Tags
 cleanupTags args DirtyTags{..} = do
