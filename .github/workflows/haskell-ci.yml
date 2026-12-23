@@ -154,6 +154,37 @@ jobs:
     - name: Build ghc-tags
       run: cabal --builddir="$CABAL_BUILDDIR" build all
 
+    # `ghc-tags` succeeds even if it cannot process a file, so check that there is
+    # a tag for every module.
+    - name: Run ghc-tags on its own sources
+      env:
+        RUNNER_TEMP: ${{ runner.temp }}
+      run: |
+        GHC_TAGS=$(cabal --builddir="$CABAL_BUILDDIR" list-bin ghc-tags | tr -d '\r')
+        # The names differ by more than case, as file systems on Windows and macOS
+        # are case-insensitive.
+        CTAGS_FILE="$RUNNER_TEMP/self.ctags"
+        ETAGS_FILE="$RUNNER_TEMP/self.etags"
+        "$GHC_TAGS" --ctags --config .github/ghc-tags.yaml -o "$CTAGS_FILE"
+        "$GHC_TAGS" --etags --config .github/ghc-tags.yaml -o "$ETAGS_FILE"
+
+        result=0
+        for file in $(git ls-files 'src/*.hs'); do
+          module=${file#src/}
+          module=${module%.hs}
+          module=${module//\//.}
+          if ! grep -q "^$module"$'\t' "$CTAGS_FILE"; then
+            echo "ctags: no tag for module $module"
+            result=1
+          fi
+          if ! grep -a -q $'\x7f'"$module"$'\x01' "$ETAGS_FILE"; then
+            echo "etags: no tag for module $module"
+            result=1
+          fi
+        done
+        wc -l "$CTAGS_FILE" "$ETAGS_FILE"
+        exit $result
+
   # A single check which a ruleset of `master` can require, so it doesn't depend
   # on the build matrix.
   ci-passed:
