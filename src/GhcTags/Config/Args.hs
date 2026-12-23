@@ -26,8 +26,10 @@ data Args = Args
   , aSourcePaths    :: SourcePaths
   , aExModeSearch   :: Bool
   , aPatternMatches :: PatternMatches
+  , aExportedOnly   :: Bool
   , aNoLocals       :: Bool
   , aFilter         :: Filter
+  , aQualified      :: Bool
   } deriving Show
 
 argsParser :: Int -> Parser Args
@@ -38,8 +40,10 @@ argsParser defaultThreads = do
   aSourcePaths    <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
   aExModeSearch   <- exModeSearch
   aPatternMatches <- patternMatches
+  aExportedOnly   <- exportedOnly
   aNoLocals       <- noLocals
   aFilter         <- noFilter
+  aQualified      <- qualified
   pure $ Args { aTagFile = if null aTagFile0
                            then defaultOutputFile aTagType
                            else aTagFile0
@@ -89,7 +93,13 @@ argsParser defaultThreads = do
     patternMatches :: Parser PatternMatches
     patternMatches = flag ExcludePatternMatches IncludePatternMatches
        $ long "pattern-matches"
+      <> short 'p'
       <> help "Also tag constructors and pattern synonyms matched by patterns"
+
+    exportedOnly :: Parser Bool
+    exportedOnly = switch $ long "exported-only"
+                         <> short 'x'
+                         <> help "Only generate tags for exported declarations"
 
     noLocals :: Parser Bool
     noLocals = switch $ long "no-locals"
@@ -101,6 +111,11 @@ argsParser defaultThreads = do
        $ long "no-filter"
       <> short 'F'
       <> help "Retain both signatures and definitions instead of filtering redundant tags"
+
+    qualified :: Parser Bool
+    qualified = switch $ long "qualified"
+                      <> short 'q'
+                      <> help "Also generate names qualified by the defining module"
 
 parseArgs :: Int -> [String] -> IO Args
 parseArgs defaultThreads = handleParseResult . execParserPure defaultPrefs opts

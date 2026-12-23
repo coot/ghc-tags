@@ -16,7 +16,7 @@ import Data.Maybe (mapMaybe)
 import Data.Time
 import Data.Time.Format.ISO8601
 import Data.Version
-import GHC (GhcException, setSessionDynFlags)
+import GHC (GhcException, moduleNameString, setSessionDynFlags)
 import GHC.Conc (getNumProcessors)
 import GHC.Data.Bag
 import GHC.Data.StringBuffer
@@ -372,13 +372,26 @@ updateTagsWith args dflags hsModule DirtyTags{..} =
     fileTags =
       let tags = Map.fromListWith Set.union
                . map (second Set.singleton)
-               . mapMaybe (fmap (tagFilePath &&& id) . ghcTagToTag dtKind dflags)
+               . map (tagFilePath &&& id)
+               . qualifyTags
+               . mapMaybe (ghcTagToTag dtKind dflags)
                . filter keepTag
                $ getGhcTags (aFilter args) (aPatternMatches args) hsModule
       in Map.map (Updated True) tags
 
-    -- Pattern matches are never local, so they are always kept.
-    keepTag GhcTag{gtIsLocal} = not (aNoLocals args && gtIsLocal)
+    -- Pattern matches are marked as exported and not local, so they are always
+    -- kept.
+    keepTag GhcTag{gtIsExported, gtIsLocal} =
+         (not (aExportedOnly args) || gtIsExported)
+      && (not (aNoLocals args)     || not gtIsLocal)
+
+    qualifyTags
+      | aQualified args = addQualifiedTags moduleName'
+      | otherwise       = id
+
+    -- A module without a header is the Main module.
+    moduleName' = T.pack . maybe "Main" (GHC.moduleNameString . unLoc)
+                $ hsmodName (unLoc hsModule)
 
 cleanupTags :: Args -> DirtyTags -> IO Tags
 cleanupTags args DirtyTags{..} = do

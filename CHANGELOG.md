@@ -1,4 +1,8 @@
 # Unreleased
+* Add the `--qualified` option, which also generates names qualified by the
+  defining module.
+* Add the `--exported-only` option, which excludes declarations which are not
+  exported.
 * Add the `--no-filter` option, which retains both signatures and definitions,
   and type constructors with the same name as a data constructor.
 * Add the `--no-locals` option, which excludes bindings nested inside
