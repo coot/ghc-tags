@@ -5,8 +5,11 @@
   declarations.
 * Add the `--pattern-matches` option, which also tags constructors and pattern
   synonyms matched by patterns.
-* Update to `ghc-tags-core-1.0.0.0`, using `RemoveTerms` to suppress term and
-  function tags that have a type signature in the same binding group.
+* Describe the kinds and fields which are actually written in the header of ctags
+  files.
+* Update to `ghc-tags-core-1.1.0.0`, using `RemoveTerms` to suppress term and
+  function tags that have a type signature in the same binding group. Rewrite
+  rules are now tagged (kind `R` in ctags).
 
 # ghc-tags-1.6 (2022-??-??)
 * Handle definitions of class methods properly.
