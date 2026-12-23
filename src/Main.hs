@@ -73,11 +73,23 @@ data Updated a = Updated Bool a
 data HsFileType = HsFile | HsBootFile | LHsFile | AlexFile | HscFile
 
 data WorkerData = WorkerData
-  { wdArgs   :: Args
-  , wdTags   :: MVar DirtyTags
-  , wdTimes  :: MVar DirtyModTimes
-  , wdQueue  :: TBQueue (Maybe (FilePath, HsFileType, UTCTime))
+  { wdArgs     :: Args
+  , wdTags     :: MVar DirtyTags
+  , wdTimes    :: MVar DirtyModTimes
+  , wdQueue    :: TBQueue (Maybe (FilePath, HsFileType, UTCTime))
+  , wdInitLock :: MVar ()
+    -- ^ See 'withInitLock'.
   }
+
+-- | Initialize a GHC session, which reads package databases. On Windows GHC locks
+-- them for reading, which fails if another thread of the same process holds the
+-- lock, so only one session can be initialized at a time.
+withInitLock :: MVar () -> IO a -> IO a
+#if defined(mingw32_HOST_OS)
+withInitLock lock = withMVar lock . const
+#else
+withInitLock _ = id
+#endif
 
 generateTagsForProject :: Int -> WorkerData -> ProjectConfig -> IO ()
 generateTagsForProject threads wd pc = runConcurrently . F.fold
@@ -127,7 +139,8 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
     -- Extract tags from a given file and update the TagMap.
     worker :: IO ()
     worker = runGhc $ do
-      void $ setSessionDynFlags . adjustDynFlags pc =<< getSessionDynFlags
+      reifyGhc $ \session -> withInitLock (wdInitLock wd) . (`reflectGhc` session) $
+        void $ setSessionDynFlags . adjustDynFlags pc =<< getSessionDynFlags
       env <- getSession
       liftIO . fix $ \loop -> atomically (readTBQueue $ wdQueue wd) >>= \case
         Nothing                    -> pure ()
@@ -257,6 +270,7 @@ main = do
       wdTags  <- newMVar tags
       wdTimes <- newMVar mtimes
       wdQueue <- newTBQueueIO (fromIntegral threads)
+      wdInitLock <- newMVar ()
       let wdArgs = args
       pure WorkerData{..}
 
