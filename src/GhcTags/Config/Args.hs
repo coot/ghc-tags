@@ -5,6 +5,7 @@ import Data.Version
 import Options.Applicative
 
 import GhcTags.Config.Project
+import GhcTags.Ghc (PatternMatches (..))
 import GhcTags.Tag
 import Paths_ghc_tags (version)
 
@@ -19,20 +20,22 @@ data SourcePaths
   deriving Show
 
 data Args = Args
-  { aTagType      :: TAG_KIND
-  , aTagFile      :: FilePath
-  , aThreads      :: Int
-  , aSourcePaths  :: SourcePaths
-  , aExModeSearch :: Bool
+  { aTagType        :: TAG_KIND
+  , aTagFile        :: FilePath
+  , aThreads        :: Int
+  , aSourcePaths    :: SourcePaths
+  , aExModeSearch   :: Bool
+  , aPatternMatches :: PatternMatches
   } deriving Show
 
 argsParser :: Int -> Parser Args
 argsParser defaultThreads = do
-  aTagType      <- ctags <|> etags
-  aTagFile0     <- tagFile
-  aThreads      <- threads
-  aSourcePaths  <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
-  aExModeSearch <- exModeSearch
+  aTagType        <- ctags <|> etags
+  aTagFile0       <- tagFile
+  aThreads        <- threads
+  aSourcePaths    <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
+  aExModeSearch   <- exModeSearch
+  aPatternMatches <- patternMatches
   pure $ Args { aTagFile = if null aTagFile0
                            then defaultOutputFile aTagType
                            else aTagFile0
@@ -78,6 +81,11 @@ argsParser defaultThreads = do
     exModeSearch :: Parser Bool
     exModeSearch = switch $ long "ex-mode-search"
                          <> help "Use Ex mode commands instead of line numbers (ctags)"
+
+    patternMatches :: Parser PatternMatches
+    patternMatches = flag ExcludePatternMatches IncludePatternMatches
+       $ long "pattern-matches"
+      <> help "Also tag constructors and pattern synonyms matched by patterns"
 
 parseArgs :: Int -> [String] -> IO Args
 parseArgs defaultThreads = handleParseResult . execParserPure defaultPrefs opts

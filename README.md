@@ -30,6 +30,11 @@ For simple projects, i.e. the ones that don't use C pre-processor in non-trivial
 ways nor include any C sources it should be enough to execute `ghc-tags -e` (for
 etags) or `ghc-tags -c` (for ctags) in the root directory of the project.
 
+Pass `--pattern-matches` to also tag the places where constructors and pattern
+synonyms are matched by patterns (kind `P` in ctags). Only files modified since
+the last run are scanned, so remove the existing tags file after turning this
+option on or off.
+
 For more complicated projects you need to create the configuration file
 (`ghc-tags.yaml` by default). It can contain the following keys:
 
