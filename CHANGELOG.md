@@ -1,4 +1,6 @@
 # Unreleased
+* Add the `--no-filter` option, which retains both signatures and definitions,
+  and type constructors with the same name as a data constructor.
 * Add the `--no-locals` option, which excludes bindings nested inside
   declarations.
 * Add the `--pattern-matches` option, which also tags constructors and pattern

@@ -37,8 +37,12 @@ Pass `--no-locals` (or `-L`) to exclude bindings nested inside declarations, e.g
 in `where` clauses. Pattern matches inside them are still tagged if
 `--pattern-matches` is used.
 
+By default a definition with a type signature gets a single tag, and so does a
+type with a constructor of the same name next to it. Pass `--no-filter` (or
+`-F`) to retain all of them.
+
 Only files modified since the last run are scanned, so remove the existing tags
-file after turning either of these options on or off.
+file after turning any of these options on or off.
 
 For more complicated projects you need to create the configuration file
 (`ghc-tags.yaml` by default). It can contain the following keys:

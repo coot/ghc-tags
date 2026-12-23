@@ -374,7 +374,7 @@ updateTagsWith args dflags hsModule DirtyTags{..} =
                . map (second Set.singleton)
                . mapMaybe (fmap (tagFilePath &&& id) . ghcTagToTag dtKind dflags)
                . filter keepTag
-               $ getGhcTags RemoveTerms (aPatternMatches args) hsModule
+               $ getGhcTags (aFilter args) (aPatternMatches args) hsModule
       in Map.map (Updated True) tags
 
     -- Pattern matches are never local, so they are always kept.
@@ -389,7 +389,7 @@ cleanupTags args DirtyTags{..} = do
     -- here.
     exists <- doesFileExist path
     if | exists && updated -> do
-           let cleanedTags = ignoreSimilarClose dtKind . sortBy compareNAK $ Set.toList tags
+           let cleanedTags = filterTags . sortBy compareNAK $ Set.toList tags
            case dtKind of
              SingCTag -> if aExModeSearch args
                then addExCommands file cleanedTags
@@ -402,6 +402,10 @@ cleanupTags args DirtyTags{..} = do
                               , tTags = newTags
                               }
   where
+    filterTags = case aFilter args of
+      RemoveTerms -> ignoreSimilarClose dtKind
+      RetainAll   -> id
+
     -- Group the same tags together so that similar ones can be eliminated.
     compareNAK t0 t1 = on compare tagName t0 t1
                     <> on compare tagAddr t0 t1

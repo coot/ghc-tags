@@ -5,7 +5,7 @@ import Data.Version
 import Options.Applicative
 
 import GhcTags.Config.Project
-import GhcTags.Ghc (PatternMatches (..))
+import GhcTags.Ghc (Filter (..), PatternMatches (..))
 import GhcTags.Tag
 import Paths_ghc_tags (version)
 
@@ -27,6 +27,7 @@ data Args = Args
   , aExModeSearch   :: Bool
   , aPatternMatches :: PatternMatches
   , aNoLocals       :: Bool
+  , aFilter         :: Filter
   } deriving Show
 
 argsParser :: Int -> Parser Args
@@ -38,6 +39,7 @@ argsParser defaultThreads = do
   aExModeSearch   <- exModeSearch
   aPatternMatches <- patternMatches
   aNoLocals       <- noLocals
+  aFilter         <- noFilter
   pure $ Args { aTagFile = if null aTagFile0
                            then defaultOutputFile aTagType
                            else aTagFile0
@@ -93,6 +95,12 @@ argsParser defaultThreads = do
     noLocals = switch $ long "no-locals"
                      <> short 'L'
                      <> help "Exclude bindings nested inside declarations"
+
+    noFilter :: Parser Filter
+    noFilter = flag RemoveTerms RetainAll
+       $ long "no-filter"
+      <> short 'F'
+      <> help "Retain both signatures and definitions instead of filtering redundant tags"
 
 parseArgs :: Int -> [String] -> IO Args
 parseArgs defaultThreads = handleParseResult . execParserPure defaultPrefs opts
