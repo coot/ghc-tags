@@ -12,7 +12,7 @@ import Data.Bifunctor
 import Data.Char
 import Data.Function
 import Data.List
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Time
 import Data.Time.Format.ISO8601
 import Data.Version
@@ -455,9 +455,14 @@ addExCommands file tags = do
       putStrLn $ "Unexpected error: " ++ show err
       pure Nothing
     Right content -> do
-      let fileLines = V.fromList $ BS.lines content
+      let fileLines = V.fromList . map stripCR $ BS.lines content
       pure . Just $ fillExCommands fileLines tags
   where
+    -- Editors don't treat the carriage return of a CRLF line ending as a part of
+    -- the line, so a search pattern which contains it wouldn't match.
+    stripCR :: BS.ByteString -> BS.ByteString
+    stripCR line = fromMaybe line $ BS.stripSuffix "\r" line
+
     fillExCommands :: V.Vector BS.ByteString -> [CTag] -> [CTag]
     fillExCommands fileLines = mapMaybe $ \tag -> case tagAddr tag of
         TagCommand{}        -> Just tag
