@@ -15,6 +15,7 @@ import Data.Either (isRight)
 import Data.Function
 import Data.List
 import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Text.Encoding.Error (lenientDecode)
 import Data.Time
 import Data.Time.Format.ISO8601
 import Data.Version
@@ -498,6 +499,15 @@ cleanupTags args DirtyTags{..} = do
                                                                                                                   
 
 
+-- | Decode a line of a source file up to the first byte which isn't valid UTF-8, and
+-- check if that's the whole line. GHC ignores invalid bytes in comments, so they are
+-- allowed there, e.g. in files encoded in Latin-1.
+decodeLine :: BS.ByteString -> (T.Text, Bool)
+decodeLine = second T.null . T.break (== replacementChar) . T.decodeUtf8With lenientDecode
+  where
+    -- 'lenientDecode' replaces invalid bytes with it.
+    replacementChar = '\xfffd'
+
 -- | Convert 'tagAddress' of CTags to an Ex mode search command as some editors
 -- (e.g. Kate) don't support jumping to a line number and require a line match.
 addExCommands :: TagFilePath -> [CTag] -> IO (Maybe [CTag])
@@ -526,8 +536,12 @@ addExCommands file tags = do
         go lineNo tag = do
             line <- fileLines V.!? (lineNo - 1)
             let TagFields fields = tagFields tag
+                (text, isWholeLine) = decodeLine line
                 -- Ex mode forward search command. Slashes need to be escaped.
-                exCommand = T.concat ["/^", T.replace "/" "\\/" $ T.decodeUtf8 line, "$/"]
+                exCommand = T.concat [ "/^"
+                                     , T.replace "/" "\\/" text
+                                     , if isWholeLine then "$/" else "/"
+                                     ]
             pure tag
               { tagAddr = TagCommand $ ExCommand exCommand
               , tagFields = TagFields $ TagField "line" (T.pack $ show lineNo) : fields
@@ -561,7 +575,7 @@ addFileOffsets file tags = do
         { tagAddr       = TagLineCol lineNo offset
         , tagDefinition =
           -- Prevent weird characters from ending up in the TAGS file.
-          TagDefinition . T.takeWhile isPrint $ T.decodeUtf8 line
+          TagDefinition . T.takeWhile isPrint . fst $ decodeLine line
         }
 
 writeTags :: FilePath -> Tags -> IO ()
