@@ -8,8 +8,10 @@ import Control.Concurrent.STM
 import Control.DeepSeq
 import Control.Exception
 import Control.Monad
+import Data.Attoparsec.ByteString (parseOnly)
 import Data.Bifunctor
 import Data.Char
+import Data.Either (isRight)
 import Data.Function
 import Data.List
 import Data.Maybe (fromMaybe, mapMaybe)
@@ -363,23 +365,23 @@ data Tags = forall tt. Tags
 readTags :: forall tt. SingTagKind tt -> FilePath -> IO DirtyTags
 readTags tt tagsFile = doesFileExist tagsFile >>= \case
   False -> pure newDirtyTags
-  True  -> do
-    res <- tryIOError $ parseTagsFile =<< BS.readFile tagsFile
-    case res of
-      Right (Right (headers, tags)) ->
+  True  -> tryIOError (BS.readFile tagsFile) >>= \case
+    -- reading failed, so we don't know what would be overwritten
+    Left err -> die $ "Error while reading " ++ tagsFile ++ ": " ++ show err
+    Right content -> parseTagsFile content >>= \case
+      Right (headers, tags) ->
         -- full evaluation decreases performance variation
         deepseq headers `seq` deepseq tags `seq` pure DirtyTags
         { dtKind = tt
         , dtHeaders = headers , dtTags = Map.map (Updated False . Set.fromList) tags
         }
-      -- reading failed
-      Left err -> do
-        hPutStrLn stderr $ "Error while reading " ++ tagsFile ++ ": " ++ show err
-        pure newDirtyTags
       -- parsing failed
-      Right (Left err) -> do
-        hPutStrLn stderr $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
-        pure newDirtyTags
+      Left err
+        | looksLikeTagsFile content -> do
+            hPutStrLn stderr $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
+            pure newDirtyTags
+        | otherwise -> die $ "Error: " ++ tagsFile
+            ++ ": doesn't look like a tags file, refusing to overwrite it"
   where
     newDirtyTags = DirtyTags { dtKind = tt
                              , dtHeaders = []
@@ -392,6 +394,16 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
     parseTagsFile = case tt of
       SingETag -> fmap (fmap ([], )) . ETag.parseTagsFileMap
       SingCTag ->                      CTag.parseTagsFileMap
+
+-- | Check if a file, which cannot be parsed as a whole, starts with a line of a ctags
+-- file or with a section of an etags file. Tags files might be truncated or contain
+-- tags of the other kind.
+looksLikeTagsFile :: BS.ByteString -> Bool
+looksLikeTagsFile content = isRight (parseOnly CTag.parseTagLine start)
+                         || isRight (parseOnly ETag.parseTagFileSection start)
+  where
+    -- Skip empty lines, but not '\f' which starts a section of an etags file.
+    start = BS.dropWhile (\c -> c == '\r' || c == '\n') content
 
 #if MIN_VERSION_GHC(9,6)
 updateTagsWith :: Args -> DynFlags -> Located (HsModule GhcPs) -> DirtyTags -> DirtyTags
