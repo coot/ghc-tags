@@ -369,6 +369,8 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
   True  -> tryIOError (BS.readFile tagsFile) >>= \case
     -- reading failed, so we don't know what would be overwritten
     Left err -> die $ "Error while reading " ++ tagsFile ++ ": " ++ show err
+    Right content | not (looksLikeTagsFile content) -> die $ "Error: " ++ tagsFile
+      ++ ": doesn't look like a tags file, refusing to overwrite it"
     Right content -> parseTagsFile content >>= \case
       Right (headers, tags) ->
         -- full evaluation decreases performance variation
@@ -377,12 +379,9 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
         , dtHeaders = headers , dtTags = Map.map (Updated False . Set.fromList) tags
         }
       -- parsing failed
-      Left err
-        | looksLikeTagsFile content -> do
-            hPutStrLn stderr $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
-            pure newDirtyTags
-        | otherwise -> die $ "Error: " ++ tagsFile
-            ++ ": doesn't look like a tags file, refusing to overwrite it"
+      Left err -> do
+        hPutStrLn stderr $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
+        pure newDirtyTags
   where
     newDirtyTags = DirtyTags { dtKind = tt
                              , dtHeaders = []
@@ -396,15 +395,46 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
       SingETag -> fmap (fmap ([], )) . ETag.parseTagsFileMap
       SingCTag ->                      CTag.parseTagsFileMap
 
--- | Check if a file, which cannot be parsed as a whole, starts with a line of a ctags
--- file or with a section of an etags file. Tags files might be truncated or contain
+-- | Check if a file is empty, or starts with a line of a ctags file or with a section
+-- of an etags file. The rest isn't checked, as tags files might be truncated or contain
 -- tags of the other kind.
 looksLikeTagsFile :: BS.ByteString -> Bool
-looksLikeTagsFile content = isRight (parseOnly CTag.parseTagLine start)
-                         || isRight (parseOnly ETag.parseTagFileSection start)
+looksLikeTagsFile content = BS.null content
+                         || isCTags
+                         || isETags
   where
     -- Skip empty lines, but not '\f' which starts a section of an etags file.
     start = BS.dropWhile (\c -> c == '\r' || c == '\n') content
+
+    isETags, isCTags :: Bool
+    isETags = isRight $ parseOnly ETag.parseTagFileSection start
+    isCTags = case parseOnly CTag.parseTagLine start of
+      Right (Right tag) -> isCTag tag
+      Right (Left _)    -> True
+      Left _            -> False
+
+    -- Nothing has to follow the address, so any line with two tabs might be parsed as
+    -- a tag. Use the same rules as `ctags` to recognize other files, e.g. TSV or C.
+    isCTag :: CTag -> Bool
+    isCTag Tag { tagName     = TagName name,
+                 tagFilePath = TagFilePath file,
+                 tagAddr
+               }
+      =  not (T.null name)
+      -- E.g. `#define`, but unlike `ctags` accept operators.
+      && not ("#" `T.isPrefixOf` name && T.any isAlpha name)
+      -- An empty path is normalised to a dot.
+      && file `notElem` ["", "."]
+      && not (";" `T.isSuffixOf` file)
+      && case tagAddr of
+           TagCommand (ExCommand command) -> isAddress command
+           _                              -> True
+
+    -- A search or a line number, which might be followed by another command.
+    isAddress :: T.Text -> Bool
+    isAddress command = case T.unpack $ T.takeWhile (/= ';') command of
+      address@(c : _) -> c `elem` ['/', '?'] || all isDigit address
+      []              -> False
 
 updateTagsWith :: Args
                -> DynFlags
