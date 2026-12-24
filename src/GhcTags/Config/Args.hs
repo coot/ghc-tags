@@ -16,7 +16,8 @@ defaultOutputFile ETAG = "TAGS"
 -- | Get source paths from the configuration file or command line arguments.
 data SourcePaths
   = SourceArgs [FilePath]
-  | ConfigFile FilePath
+  | ConfigFile (Maybe FilePath)
+    -- ^ 'Nothing' without the @--config@ option.
   deriving Show
 
 data Args = Args
@@ -68,12 +69,12 @@ argsParser defaultThreads = do
                        <> value ""
                        <> showDefaultWith (const "TAGS (etags) or tags (ctags)")
 
-    configFile :: Parser FilePath
-    configFile = strOption $ long "config"
-                          <> metavar "FILE"
-                          <> value "ghc-tags.yaml"
-                          <> showDefaultWith id
-                          <> help "Configuration file"
+    configFile :: Parser (Maybe FilePath)
+    configFile = option (Just <$> str) $ long "config"
+                                      <> metavar "FILE"
+                                      <> value Nothing
+                                      <> showDefaultWith (const defaultConfigFile)
+                                      <> help "Configuration file"
 
     threads :: Parser Int
     threads = option auto $ long "threads"

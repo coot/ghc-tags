@@ -66,6 +66,8 @@ For more complicated projects you need to create the configuration file
 
 If any of these keys is not specified, an appropriate default value will be
 picked instead. You can inspect the defaults by executing `ghc-tags --default`.
+They are also used if there is no `ghc-tags.yaml`, but a file passed to `--config`
+has to exist.
 
 **Note:** it is possible to specify multiple project configurations in the
 configuration file by separating them with `---`. For example, here is a
