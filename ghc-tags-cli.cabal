@@ -36,7 +36,7 @@ executable ghc-tags
                      , ghc >=9.6 && <9.15
                      , ghc-boot >=9.6 && <9.15
                      , ghc-paths <0.2
-                     , ghc-tags-core:ghc-tags-core ^>= 1.1.0.0
+                     , ghc-tags-core:ghc-tags-core ^>= 1.2.0.0
                      , stm <2.6
                      , optparse-applicative <0.20
                      , process <1.7

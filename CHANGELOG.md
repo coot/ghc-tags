@@ -1,6 +1,8 @@
 # ghc-tags-cli-1.0.0.0 (2026-12-24)
 * Rename the package to `ghc-tags-cli`, as `ghc-tags` on Hackage is the original
   project. The executable is still called `ghc-tags`.
+* Add the `--derived-instances` option, which also tags instances from `deriving`
+  clauses and standalone deriving declarations.
 * Add the `--qualified` option, which also generates names qualified by the
   defining module.
 * Add the `--exported-only` option, which excludes declarations which are not
@@ -38,9 +40,13 @@
   were kept, even if they didn't match, e.g. an old version, or the sort order of
   `ctags --sort=foldcase`, with which Vim couldn't find some of the tags.
 * Require GHC 9.6 or newer, and add upper bounds for all dependencies.
-* Update to `ghc-tags-core-1.1.0.0`, using `RemoveTerms` to suppress term and
+* Update to `ghc-tags-core-1.2.0.0`, using `RemoveTerms` to suppress term and
   function tags that have a type signature in the same binding group. Rewrite
-  rules are now tagged (kind `R` in ctags).
+  rules are now tagged (kind `R` in ctags), and the `Kind` and `type` fields of type
+  families and their instances are fixed.
+* Keep the tags of other tools in files written by `ctags --format=1` or the `ctags`
+  command of macOS, and in files which aren't valid UTF-8. Previously, `ghc-tags`
+  dropped them or crashed.
 
 # ghc-tags-2.0 (2026-04-27)
 * Generate, parse and format tags using

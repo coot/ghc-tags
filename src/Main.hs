@@ -459,7 +459,8 @@ updateTagsWith args dflags file hsModule DirtyTags{..} =
                . qualifyTags
                . mapMaybe (ghcTagToTag dtKind dflags)
                . filter keepTag
-               $ getGhcTags (aFilter args) (aPatternMatches args) hsModule
+               $ getGhcTags (aFilter args) (aPatternMatches args)
+                            (aDerivedInstances args) hsModule
       -- Include the file even if it has no tags, so that its old ones are removed.
       in Map.map (Updated True) $ Map.insertWith Set.union file Set.empty tags
 

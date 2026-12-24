@@ -5,7 +5,7 @@ import Data.Version
 import Options.Applicative
 
 import GhcTags.Config.Project
-import GhcTags.Ghc (Filter (..), PatternMatches (..))
+import GhcTags.Ghc (DerivedInstances (..), Filter (..), PatternMatches (..))
 import GhcTags.Tag
 import Paths_ghc_tags_cli (version)
 
@@ -21,30 +21,32 @@ data SourcePaths
   deriving Show
 
 data Args = Args
-  { aTagType        :: TAG_KIND
-  , aTagFile        :: FilePath
-  , aThreads        :: Int
-  , aSourcePaths    :: SourcePaths
-  , aExModeSearch   :: Bool
-  , aPatternMatches :: PatternMatches
-  , aExportedOnly   :: Bool
-  , aNoLocals       :: Bool
-  , aFilter         :: Filter
-  , aQualified      :: Bool
+  { aTagType          :: TAG_KIND
+  , aTagFile          :: FilePath
+  , aThreads          :: Int
+  , aSourcePaths      :: SourcePaths
+  , aExModeSearch     :: Bool
+  , aPatternMatches   :: PatternMatches
+  , aDerivedInstances :: DerivedInstances
+  , aExportedOnly     :: Bool
+  , aNoLocals         :: Bool
+  , aFilter           :: Filter
+  , aQualified        :: Bool
   } deriving Show
 
 argsParser :: Int -> Parser Args
 argsParser defaultThreads = do
-  aTagType        <- ctags <|> etags
-  aTagFile0       <- tagFile
-  aThreads        <- threads
-  aSourcePaths    <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
-  aExModeSearch   <- exModeSearch
-  aPatternMatches <- patternMatches
-  aExportedOnly   <- exportedOnly
-  aNoLocals       <- noLocals
-  aFilter         <- noFilter
-  aQualified      <- qualified
+  aTagType          <- ctags <|> etags
+  aTagFile0         <- tagFile
+  aThreads          <- threads
+  aSourcePaths      <- (SourceArgs <$> sourcePaths) <|> (ConfigFile <$> configFile)
+  aExModeSearch     <- exModeSearch
+  aPatternMatches   <- patternMatches
+  aDerivedInstances <- derivedInstances
+  aExportedOnly     <- exportedOnly
+  aNoLocals         <- noLocals
+  aFilter           <- noFilter
+  aQualified        <- qualified
   pure $ Args { aTagFile = if null aTagFile0
                            then defaultOutputFile aTagType
                            else aTagFile0
@@ -96,6 +98,12 @@ argsParser defaultThreads = do
        $ long "pattern-matches"
       <> short 'p'
       <> help "Also tag constructors and pattern synonyms matched by patterns"
+
+    derivedInstances :: Parser DerivedInstances
+    derivedInstances = flag ExcludeDerivedInstances IncludeDerivedInstances
+       $ long "derived-instances"
+      <> short 'D'
+      <> help "Also tag instances from deriving clauses and standalone deriving declarations"
 
     exportedOnly :: Parser Bool
     exportedOnly = switch $ long "exported-only"
