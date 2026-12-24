@@ -14,6 +14,7 @@ import GHC.LanguageExtensions
 import GHC.Settings
 
 import System.Directory
+import System.IO
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as K
 import qualified Data.ByteString.Char8 as BS
@@ -63,7 +64,7 @@ getProjectConfigs :: FilePath -> IO [ProjectConfig]
 getProjectConfigs file = doesFileExist file >>= \case
   True  -> Y.decodeAllFileEither file >>= \case
     Left e  -> do
-      putStrLn $ file ++ ": " ++ Y.prettyPrintParseException e
+      hPutStrLn stderr $ file ++ ": " ++ Y.prettyPrintParseException e
       pure []
     Right pcs -> pure pcs
   False -> pure [defaultProjectConfig]

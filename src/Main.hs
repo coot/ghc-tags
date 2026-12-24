@@ -79,6 +79,9 @@ data WorkerData = WorkerData
   , wdQueue    :: TBQueue (Maybe (FilePath, HsFileType, UTCTime))
   , wdInitLock :: MVar ()
     -- ^ See 'withInitLock'.
+  , wdErrLock  :: MVar ()
+    -- ^ Held when printing a message to stderr, so messages of different threads
+    -- aren't mixed.
   }
 
 -- | Initialize a GHC session, which reads package databases. On Windows GHC locks
@@ -93,20 +96,29 @@ withInitLock _ = id
 
 generateTagsForProject :: Int -> WorkerData -> ProjectConfig -> IO ()
 generateTagsForProject threads wd pc = runConcurrently . F.fold
-  $ Concurrently (processFiles (pcSourcePaths pc) >> terminateWorkers)
+  $ Concurrently (processSourcePaths >> terminateWorkers)
   : replicate threads (Concurrently worker)
   where
+    -- Missing or unreadable files and directories are skipped with a warning, as
+    -- ctags does. Here we also warn about missing paths which don't look like
+    -- Haskell files, e.g. misspelled directories.
+    processSourcePaths :: IO ()
+    processSourcePaths = forM_ (pcSourcePaths pc) $ \path -> do
+      showIOError "Warning" $ do
+        void $ getModificationTime path
+        processFiles [path]
+
     -- Walk a list of paths recursively and process eligible source files.
     processFiles :: [String] -> IO ()
     processFiles = mapM_ $ \origPath -> do
       let path = normalise origPath
       unless (path `elem` pcExcludePaths pc) $ do
         doesDirectoryExist path >>= \case
-          True -> do
+          True -> showIOError "Warning" $ do
             paths <- map (path </>) <$> listDirectory path
             processFiles paths
           False -> F.forM_ (takeExtension path `lookup` haskellExts) $ \hsType -> do
-            showIOError $ do
+            showIOError "Warning" $ do
               -- Source files are scanned and updated only if their mtime changed or
               -- it's not recorded.
               time <- getModificationTime path
@@ -120,6 +132,8 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
                   Just (Updated updated oldTime) -> updated || oldTime < time
                   Nothing                        -> True
               when updateTags $ do
+                -- Check that the file is readable.
+                withBinaryFile path ReadMode $ \_ -> pure ()
                 atomically . writeTBQueue (wdQueue wd) $ Just (path, hsType, time)
       where
         haskellExts = [ (".hs",      HsFile)
@@ -133,19 +147,29 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
     terminateWorkers = atomically $ do
       replicateM_ threads $ writeTBQueue (wdQueue wd) Nothing
 
-    showIOError m = m `catch` \(e::IOError) -> do
-      putStrLn $ "Error: " ++ show e
+    withErrLock :: IO a -> IO a
+    withErrLock = withMVar (wdErrLock wd) . const
+
+    printMessage :: String -> IO ()
+    printMessage = withErrLock . hPutStrLn stderr
+
+    showIOError :: String -> IO () -> IO ()
+    showIOError severity m = m `catch` \(e::IOError) -> do
+      printMessage $ severity ++ ": " ++ show e
 
     -- Extract tags from a given file and update the TagMap.
     worker :: IO ()
     worker = runGhc $ do
+      -- GHC prints some messages itself, e.g. errors of the C preprocessor.
+      pushLogHookM $ \logAction flags cls loc msg ->
+        withErrLock $ logAction flags cls loc msg
       reifyGhc $ \session -> withInitLock (wdInitLock wd) . (`reflectGhc` session) $
         void $ setSessionDynFlags . adjustDynFlags pc =<< getSessionDynFlags
       env <- getSession
       liftIO . fix $ \loop -> atomically (readTBQueue $ wdQueue wd) >>= \case
         Nothing                    -> pure ()
         Just (file, hsType, mtime) -> do
-          showIOError $ processFile env file hsType mtime
+          showIOError "Error" $ processFile env file hsType mtime
           loop
       where
         processFile :: HscEnv -> FilePath -> HsFileType -> UTCTime -> IO ()
@@ -194,7 +218,7 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
                       pure $! updateTimesWith path mtime times
           where
             showErr :: GHC.GhcException -> IO ()
-            showErr = putStrLn . show
+            showErr = printMessage . show
 
 #if MIN_VERSION_GHC(9,4)
             report :: Diagnostic e =>
@@ -203,7 +227,7 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
             report :: DynFlags -> Bag (MsgEnvelope DecoratedSDoc) -> IO ()
 #endif
             report flags msgs =
-              sequence_ [ putStrLn $ showSDoc flags msg
+              sequence_ [ printMessage $ showSDoc flags msg
 #if MIN_VERSION_GHC(9,6)
                         | msg <- pprMsgEnvelopeBagWithLocDefault msgs
 #else
@@ -226,14 +250,16 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
                 ([file, "-o", tmpFile] ++ args) ""
               case ec of
                 ExitSuccess      -> k tmpFile
-                ExitFailure code -> do
-                  putStrLn $ "Preprocessing " ++ file ++ " with " ++ prog
-                          ++ " failed with exit code " ++ show code
-                  unless (null out) . putStrLn $ "* STDOUT: " ++ out
-                  unless (null err) . putStrLn $ "* STDERR: " ++ err
+                ExitFailure code -> withErrLock $ do
+                  hPutStrLn stderr $ "Preprocessing " ++ file ++ " with " ++ prog
+                                  ++ " failed with exit code " ++ show code
+                  mapM_ (hPutStrLn stderr) $ lines out ++ lines err
 
 main :: IO ()
 main = do
+  -- By default stderr is unbuffered, i.e. written character by character.
+  hSetBuffering stderr LineBuffering
+
   -- The default number of threads is half the number of CPU cores as usually
   -- the other half are logical cores that don't increase performance when
   -- loaded (or even decrease it in case of high core count, e.g. Ryzen 5950x).
@@ -271,6 +297,7 @@ main = do
       wdTimes <- newMVar mtimes
       wdQueue <- newTBQueueIO (fromIntegral threads)
       wdInitLock <- newMVar ()
+      wdErrLock <- newMVar ()
       let wdArgs = args
       pure WorkerData{..}
 
@@ -286,7 +313,7 @@ readTimes timesFile = doesFileExist timesFile >>= \case
   True  -> tryIOError (T.readFile timesFile) >>= \case
     Right content -> pure . parse Map.empty $ T.lines content
     Left err -> do
-      putStrLn $ "Error while reading " ++ timesFile ++ ": " ++ show err
+      hPutStrLn stderr $ "Error while reading " ++ timesFile ++ ": " ++ show err
       pure Map.empty
   where
     parse :: DirtyModTimes -> [T.Text] -> DirtyModTimes
@@ -347,11 +374,11 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
         }
       -- reading failed
       Left err -> do
-        putStrLn $ "Error while reading " ++ tagsFile ++ ": " ++ show err
+        hPutStrLn stderr $ "Error while reading " ++ tagsFile ++ ": " ++ show err
         pure newDirtyTags
       -- parsing failed
       Right (Left err) -> do
-        putStrLn $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
+        hPutStrLn stderr $ "Error while parsing " ++ tagsFile ++ ": " ++ show err
         pure newDirtyTags
   where
     newDirtyTags = DirtyTags { dtKind = tt
@@ -466,7 +493,7 @@ addExCommands file tags = do
   let path = T.unpack $ getRawFilePath file
   tryIOError (BS.readFile path) >>= \case
     Left err -> do
-      putStrLn $ "Unexpected error: " ++ show err
+      hPutStrLn stderr $ "Unexpected error: " ++ show err
       pure Nothing
     Right content -> do
       let fileLines = V.fromList . map stripCR $ BS.lines content
@@ -501,7 +528,7 @@ addFileOffsets file tags = do
       addOffset !off line = (off + BS.length line + 1, (off, line))
   tryIOError (BS.readFile path) >>= \case
     Left err -> do
-      putStrLn $ "Unexpected error: " ++ show err
+      hPutStrLn stderr $ "Unexpected error: " ++ show err
       pure Nothing
     Right content -> do
       let linesWithOffsets = V.fromList
