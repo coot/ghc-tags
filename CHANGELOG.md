@@ -34,6 +34,7 @@
   backslash, unless Kate needs the whole line to find the right one.
 * Describe the kinds and fields which are actually written in the header of ctags
   files.
+* Require GHC 9.6 or newer, and add upper bounds for all dependencies.
 * Update to `ghc-tags-core-1.1.0.0`, using `RemoveTerms` to suppress term and
   function tags that have a type signature in the same binding group. Rewrite
   rules are now tagged (kind `R` in ctags).
