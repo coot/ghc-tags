@@ -132,7 +132,7 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
                   -- processed. In such case we let it through in order to
                   -- support the case of parsing the same file multiple times
                   -- with different CPP options.
-                  Just (Updated updated oldTime) -> updated || oldTime < time
+                  Just (Updated updated oldTime) -> updated || oldTime /= time
                   Nothing                        -> True
               when updateTags $ do
                 -- Check that the file is readable.
@@ -214,10 +214,10 @@ generateTagsForProject threads wd pc = runConcurrently . F.fold
 #else
                   when (isEmptyBag errs) $ do
 #endif
+                    let path = TagFilePath $ T.pack rawFile
                     modifyMVar_ (wdTags wd) $ \tags -> do
-                      pure $! updateTagsWith (wdArgs wd) flags hsModule tags
+                      pure $! updateTagsWith (wdArgs wd) flags path hsModule tags
                     modifyMVar_ (wdTimes wd) $ \times -> do
-                      let path = TagFilePath $ T.pack rawFile
                       pure $! updateTimesWith path mtime times
           where
             showErr :: GHC.GhcException -> IO ()
@@ -406,12 +406,17 @@ looksLikeTagsFile content = isRight (parseOnly CTag.parseTagLine start)
     -- Skip empty lines, but not '\f' which starts a section of an etags file.
     start = BS.dropWhile (\c -> c == '\r' || c == '\n') content
 
+updateTagsWith :: Args
+               -> DynFlags
+               -> TagFilePath
 #if MIN_VERSION_GHC(9,6)
-updateTagsWith :: Args -> DynFlags -> Located (HsModule GhcPs) -> DirtyTags -> DirtyTags
+               -> Located (HsModule GhcPs)
 #else
-updateTagsWith :: Args -> DynFlags -> Located HsModule -> DirtyTags -> DirtyTags
+               -> Located HsModule
 #endif
-updateTagsWith args dflags hsModule DirtyTags{..} =
+               -> DirtyTags
+               -> DirtyTags
+updateTagsWith args dflags file hsModule DirtyTags{..} =
   DirtyTags { dtTags = Map.unionWith mergeTags fileTags dtTags
             , ..
             }
@@ -431,7 +436,8 @@ updateTagsWith args dflags hsModule DirtyTags{..} =
                . mapMaybe (ghcTagToTag dtKind dflags)
                . filter keepTag
                $ getGhcTags (aFilter args) (aPatternMatches args) hsModule
-      in Map.map (Updated True) tags
+      -- Include the file even if it has no tags, so that its old ones are removed.
+      in Map.map (Updated True) $ Map.insertWith Set.union file Set.empty tags
 
     -- Pattern matches are marked as exported and not local, so they are always
     -- kept.
