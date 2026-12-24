@@ -1,4 +1,4 @@
-# Unreleased
+# ghc-tags-3.0 (2026-12-24)
 * Add the `--qualified` option, which also generates names qualified by the
   defining module.
 * Add the `--exported-only` option, which excludes declarations which are not
