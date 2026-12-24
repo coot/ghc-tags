@@ -19,6 +19,13 @@
   function tags that have a type signature in the same binding group. Rewrite
   rules are now tagged (kind `R` in ctags).
 
+# ghc-tags-2.0 (2026-04-27)
+* Generate, parse and format tags using
+  [`ghc-tags-core`](https://hackage.haskell.org/package/ghc-tags-core).
+* Support GHC 9.6, 9.8, 9.10, 9.12 and 9.14, and drop support for GHC 9.2 and
+  older.
+* Remove the `ghc-lib` flag.
+
 # ghc-tags-1.6 (2022-??-??)
 * Handle definitions of class methods properly.
 * Enable `MagicHash`by default.
