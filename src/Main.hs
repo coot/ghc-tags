@@ -536,16 +536,33 @@ addExCommands file tags = do
         go lineNo tag = do
             line <- fileLines V.!? (lineNo - 1)
             let TagFields fields = tagFields tag
-                (text, isWholeLine) = decodeLine line
-                -- Ex mode forward search command. Slashes need to be escaped.
-                exCommand = T.concat [ "/^"
-                                     , T.replace "/" "\\/" text
-                                     , if isWholeLine then "$/" else "/"
-                                     ]
             pure tag
-              { tagAddr = TagCommand $ ExCommand exCommand
+              { tagAddr = TagCommand . ExCommand $ searchCommand lineNo line
               , tagFields = TagFields $ TagField "line" (T.pack $ show lineNo) : fields
               }
+
+        -- Ex mode forward search command, which finds the given line.
+        --
+        -- Vim only finds backslashes if they are escaped, but Kate only if they
+        -- aren't, so we search for the text before them. Vim starts searching at the
+        -- `line` field, but Kate finds the first line which matches, so we have to
+        -- use the whole line if an earlier one starts with the same text.
+        searchCommand :: Int -> BS.ByteString -> T.Text
+        searchCommand lineNo line
+          | isWholeLine && (T.all (/= '\\') text || needsWholeLine) = command text "$/"
+          | otherwise = command start "/"
+          where
+            (text, isWholeLine) = decodeLine line
+            -- '$' at the end of a search command matches the end of a line.
+            start = T.dropWhileEnd (== '$') $ T.takeWhile (/= '\\') text
+
+            needsWholeLine =
+              not (isFirst (T.encodeUtf8 start `BS.isPrefixOf`)) && isFirst (== line)
+
+            isFirst matches = V.findIndex matches fileLines == Just (lineNo - 1)
+
+            -- Slashes need to be escaped.
+            command t end = T.concat ["/^", T.replace "/" "\\/" t, end]
 
 -- | Add file offsets to etags from a specific file.
 addFileOffsets :: TagFilePath -> [ETag] -> IO (Maybe [ETag])
