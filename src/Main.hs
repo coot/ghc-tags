@@ -352,15 +352,13 @@ writeTimes timesFile times = withFile timesFile WriteMode $ \h -> do
 ----------------------------------------
 
 data DirtyTags = forall tt. DirtyTags
-  { dtKind    :: SingTagKind tt
-  , dtHeaders :: [CTag.Header]
-  , dtTags    :: Map.Map TagFilePath (Updated (Set.Set (Tag tt)))
+  { dtKind :: SingTagKind tt
+  , dtTags :: Map.Map TagFilePath (Updated (Set.Set (Tag tt)))
   }
 
 data Tags = forall tt. Tags
-  { tKind    :: SingTagKind tt
-  , tHeaders :: [CTag.Header]
-  , tTags    :: Map.Map TagFilePath [Tag tt]
+  { tKind :: SingTagKind tt
+  , tTags :: Map.Map TagFilePath [Tag tt]
   }
 
 readTags :: forall tt. SingTagKind tt -> FilePath -> IO DirtyTags
@@ -372,11 +370,9 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
     Right content | not (looksLikeTagsFile content) -> die $ "Error: " ++ tagsFile
       ++ ": doesn't look like a tags file, refusing to overwrite it"
     Right content -> parseTagsFile content >>= \case
-      Right (headers, tags) ->
-        -- full evaluation decreases performance variation
-        deepseq headers `seq` deepseq tags `seq` pure DirtyTags
+      Right tags -> pure DirtyTags
         { dtKind = tt
-        , dtHeaders = headers , dtTags = Map.map (Updated False . Set.fromList) tags
+        , dtTags = Map.map (Updated False . Set.fromList) tags
         }
       -- parsing failed
       Left err -> do
@@ -384,16 +380,14 @@ readTags tt tagsFile = doesFileExist tagsFile >>= \case
         pure newDirtyTags
   where
     newDirtyTags = DirtyTags { dtKind = tt
-                             , dtHeaders = []
                              , dtTags = Map.empty
                              }
 
-    parseTagsFile
-      :: BS.ByteString
-      -> IO (Either String ([CTag.Header], Map.Map TagFilePath [Tag tt]))
+    -- Headers of ctags files are dropped, as we always write our own.
+    parseTagsFile :: BS.ByteString -> IO (Either String (Map.Map TagFilePath [Tag tt]))
     parseTagsFile = case tt of
-      SingETag -> fmap (fmap ([], )) . ETag.parseTagsFileMap
-      SingCTag ->                      CTag.parseTagsFileMap
+      SingETag -> ETag.parseTagsFileMap
+      SingCTag -> fmap (fmap snd) . CTag.parseTagsFileMap
 
 -- | Check if a file is empty, or starts with a line of a ctags file or with a section
 -- of an etags file. The rest isn't checked, as tags files might be truncated or contain
@@ -501,7 +495,6 @@ cleanupTags args DirtyTags{..} = do
        | exists && not updated -> pure . Just $ Set.toList tags
        | otherwise -> pure Nothing
   newTags `deepseq` pure Tags { tKind = dtKind
-                              , tHeaders = dtHeaders
                               , tTags = newTags
                               }
   where
@@ -636,14 +629,9 @@ writeTags tagsFile Tags{..} = withFile tagsFile WriteMode $ \h ->
   BS.hPutBuilder h $ case tKind of
     SingETag -> foldMap (ETag.formatETagsFile . sortBy ETag.compareTags) tTags
     SingCTag -> CTag.formatTagsFileMap headers tTags
-  where
-    headers :: [Header]
-    headers = if null tHeaders
-              then defaultHeaders
-              else tHeaders
 
-defaultHeaders :: [Header]
-defaultHeaders =
+headers :: [Header]
+headers =
   [ Header FileFormat     Nothing 2 ""
   , Header FileSorted     Nothing 1 ""
   , Header FileEncoding   Nothing "utf-8" ""
@@ -652,11 +640,13 @@ defaultHeaders =
   , Header ProgramVersion Nothing (T.pack $ showVersion version) ""
 
   , Header FieldDescription haskellLang "type" "type of expression"
+  , Header FieldDescription haskellLang "term" "definition of a data constructor"
   , Header FieldDescription haskellLang "ffi"  "foreign object name"
   , Header FieldDescription haskellLang "header" "header file of a foreign import"
   , Header FieldDescription haskellLang "file" "not exported term"
   , Header FieldDescription haskellLang "instance" "class, type or data type instance"
   , Header FieldDescription haskellLang "Kind" "kind of a type"
+  , Header FieldDescription haskellLang "line" "line number"
 
   , Header KindDescription haskellLang "M" "module name"
   , Header KindDescription haskellLang "`" "module top level term, but not a function"

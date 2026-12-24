@@ -34,6 +34,9 @@
   backslash, unless Kate needs the whole line to find the right one.
 * Describe the kinds and fields which are actually written in the header of ctags
   files.
+* Always write our own headers to ctags files. Previously, headers of an existing file
+  were kept, even if they didn't match, e.g. an old version, or the sort order of
+  `ctags --sort=foldcase`, with which Vim couldn't find some of the tags.
 * Require GHC 9.6 or newer, and add upper bounds for all dependencies.
 * Update to `ghc-tags-core-1.1.0.0`, using `RemoveTerms` to suppress term and
   function tags that have a type signature in the same binding group. Rewrite
