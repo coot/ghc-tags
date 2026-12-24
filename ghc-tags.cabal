@@ -19,12 +19,12 @@ tested-with:         GHC == { 9.6, 9.8, 9.10, 9.12, 9.14 }
 
 source-repository head
   type:     git
-  location: https://github.com/arybczak/ghc-tags
+  location: https://github.com/coot/ghc-tags
 
 executable ghc-tags
   ghc-options:         -Wall -threaded -rtsopts -with-rtsopts=-A4m
 
-  build-depends:       base >=4.14 && <4.22
+  build-depends:       base >=4.14 && <4.23
                      , aeson >= 2.0.0.0
                      , async
                      , attoparsec
