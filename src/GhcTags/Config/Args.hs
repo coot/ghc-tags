@@ -7,7 +7,7 @@ import Options.Applicative
 import GhcTags.Config.Project
 import GhcTags.Ghc (Filter (..), PatternMatches (..))
 import GhcTags.Tag
-import Paths_ghc_tags (version)
+import Paths_ghc_tags_cli (version)
 
 defaultOutputFile :: TAG_KIND -> FilePath
 defaultOutputFile CTAG = "tags"

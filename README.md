@@ -1,10 +1,11 @@
-# ghc-tags
+# ghc-tags-cli
 
-[![Build Status](https://github.com/coot/ghc-tags/workflows/Haskell-CI/badge.svg?branch=master)](https://github.com/coot/ghc-tags/actions?query=branch%3Amaster)
-[![Hackage](https://img.shields.io/hackage/v/ghc-tags.svg)](https://hackage.haskell.org/package/ghc-tags)
+[![Build Status](https://github.com/coot/ghc-tags/workflows/Haskell%20CI/badge.svg?branch=master)](https://github.com/coot/ghc-tags/actions?query=branch%3Amaster)
+[![Hackage](https://img.shields.io/hackage/v/ghc-tags-cli.svg)](https://hackage.haskell.org/package/ghc-tags-cli)
 
 A fork of [`ghc-tags`][ghc-tags-original] which is using
-[`ghc-tags-core`][ghc-tags-core] to generate tags.
+[`ghc-tags-core`][ghc-tags-core] to generate tags. The package is called
+`ghc-tags-cli`, but the executable is still called `ghc-tags`.
 
 A command line tool that generates etags
 ([Emacs](https://www.gnu.org/software/emacs)) and ctags

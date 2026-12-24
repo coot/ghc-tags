@@ -1,7 +1,7 @@
 source_paths:
   - src
 
-# Macros which are otherwise defined by `cabal`, see `ghc-tags.cabal`.
+# Macros which are otherwise defined by `cabal`, see `ghc-tags-cli.cabal`.
 cpp_options:
   - -DMIN_VERSION_GHC(x,y)=MIN_VERSION_GLASGOW_HASKELL(x,y,0,0)
   - -DMIN_VERSION_ghc_tags_core(x,y,z)=1

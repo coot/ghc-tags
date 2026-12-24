@@ -1,4 +1,6 @@
-# ghc-tags-3.0 (2026-12-24)
+# ghc-tags-cli-1.0.0.0 (2026-12-24)
+* Rename the package to `ghc-tags-cli`, as `ghc-tags` on Hackage is the original
+  project. The executable is still called `ghc-tags`.
 * Add the `--qualified` option, which also generates names qualified by the
   defining module.
 * Add the `--exported-only` option, which excludes declarations which are not

@@ -1,5 +1,5 @@
 jobs: $ncpus
 semaphore: True
 
-package ghc-tags
+package ghc-tags-cli
   ghc-options: -Werror

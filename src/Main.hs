@@ -52,7 +52,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import qualified Data.Text.IO as T
 import qualified Data.Vector as V
-import Paths_ghc_tags (version)
+import Paths_ghc_tags_cli (version)
 
 #if MIN_VERSION_ghc_tags_core(0,6,0)
 import GhcTags hiding ((</>))
@@ -569,7 +569,7 @@ defaultHeaders =
   , Header FileSorted     Nothing 1 ""
   , Header FileEncoding   Nothing "utf-8" ""
   , Header ProgramName    Nothing "ghc-tags" ""
-  , Header ProgramUrl     Nothing "https://hackage.haskell.org/package/ghc-tags" ""
+  , Header ProgramUrl     Nothing "https://hackage.haskell.org/package/ghc-tags-cli" ""
   , Header ProgramVersion Nothing (T.pack $ showVersion version) ""
 
   , Header FieldDescription haskellLang "type" "type of expression"
