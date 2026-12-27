@@ -14,6 +14,8 @@ import GHC.LanguageExtensions
 import GHC.Settings
 
 import System.Directory
+import System.Exit
+import System.IO
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as K
 import qualified Data.ByteString.Char8 as BS
@@ -59,14 +61,24 @@ defaultProjectConfig = ProjectConfig
   , pcCppOptions  = []
   }
 
-getProjectConfigs :: FilePath -> IO [ProjectConfig]
-getProjectConfigs file = doesFileExist file >>= \case
+-- | The configuration file which is used without the @--config@ option.
+defaultConfigFile :: FilePath
+defaultConfigFile = "ghc-tags.yaml"
+
+-- | Read the file passed to @--config@, or 'defaultConfigFile'. Only the latter is
+-- optional.
+getProjectConfigs :: Maybe FilePath -> IO [ProjectConfig]
+getProjectConfigs configFile = doesFileExist file >>= \case
   True  -> Y.decodeAllFileEither file >>= \case
     Left e  -> do
-      putStrLn $ file ++ ": " ++ Y.prettyPrintParseException e
+      hPutStrLn stderr $ file ++ ": " ++ Y.prettyPrintParseException e
       pure []
     Right pcs -> pure pcs
-  False -> pure [defaultProjectConfig]
+  False -> case configFile of
+    Just _  -> die $ "Error: " ++ file ++ ": configuration file not found"
+    Nothing -> pure [defaultProjectConfig]
+  where
+    file = fromMaybe defaultConfigFile configFile
 
 ppProjectConfig :: ProjectConfig -> String
 ppProjectConfig = BS.unpack . Y.encodePretty conf
